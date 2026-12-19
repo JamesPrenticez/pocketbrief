@@ -1,85 +1,59 @@
 :root {
-	--color-black: #000000;
-	--color-bone: #f4ebd3;
-	--color-white: var(--color-bone);
+  --color-black: #010102;
+  --color-bone: #f4f5ef;
+  --color-white: var(--color-bone);
 
-	--color-primary: #f2b93a;
-	--color-green: #27f854;
-	--color-primary-hover: #e7b64f;
-	--color-primary-accent: #ffde96;
+  /* Page, cards, and text */
+  --color-background: var(--color-bone);
+  --color-surface: #fffcf3;
+  --color-text: #172a22;
+  --color-text-muted: #526358;
+  --color-border: #dadccc;
+  --color-input-border: #78877a;
+  --color-disabled: #888888;
 
-	/* @game-ui defaults its primary to off-white; point it at the app's. */
-	--ui-color-primary: var(--color-primary);
-	--ui-color-white: var(--color-bone);
-	--ui-button-text-color: var(--color-bone);
+  /* Brand actions */
+  --color-primary: #024324;
+  --color-primary-hover: #07562f;
+  --color-primary-accent: #ddeee1;
+  --color-on-primary: var(--color-bone);
 
-	--color-secondary: #16a34a;
-	--color-secondary-hover: #388e3c;
-	--color-secondary-accent: #a5d6a7;
+  --color-secondary: #02772c;
+  --color-secondary-hover: #026526;
+  --color-secondary-accent: #c5f2c8;
+  --color-on-secondary: var(--color-bone);
 
-	/* The dark playing surface of the dice arena. */
-	--color-arena: #010102;
+  --color-accent: #96e89a;
+  --color-accent-hover: #7edb83;
+  --color-on-accent: var(--color-primary);
 
-	/* The dev-only debug toggle. */
-	--color-debug: #32ff32;
+  /* Links, focus, and informational states */
+  --color-link: #1d4ed8;
+  --color-link-hover: #173da6;
+  --color-link-on-dark: #93c5fd;
+  --color-link-hover-on-dark: #bfdbfe;
+  --color-focus: var(--color-link);
+  --color-focus-on-dark: var(--color-link-on-dark);
+  --color-info: #1e40af;
+  --color-info-surface: #e6efff;
 
-	/* The four dice. */
-	--color-dice-red: #e53935;
-	--color-dice-green: #43a047;
-	--color-dice-blue: #1e88e5;
-	--color-dice-purple: #8e24aa;
+  /* Financial states */
+  --color-positive: #02772c;
+  --color-positive-surface: #e4f3e5;
+  --color-warning: #84500c;
+  --color-warning-surface: #fff0cc;
 
-	/* Per-die gradients: a diagonal linear sweep for the pickers, a radial sheen for the bet button. */
-	--gradient-dice-red: linear-gradient(
-		135deg,
-		color-mix(in srgb, var(--color-dice-red) 60%, white),
-		var(--color-dice-red) 50%,
-		color-mix(in srgb, var(--color-dice-red) 60%, black)
-	);
-	--gradient-dice-green: linear-gradient(
-		135deg,
-		color-mix(in srgb, var(--color-dice-green) 60%, white),
-		var(--color-dice-green) 50%,
-		color-mix(in srgb, var(--color-dice-green) 60%, black)
-	);
-	--gradient-dice-blue: linear-gradient(
-		135deg,
-		color-mix(in srgb, var(--color-dice-blue) 60%, white),
-		var(--color-dice-blue) 50%,
-		color-mix(in srgb, var(--color-dice-blue) 60%, black)
-	);
-	--gradient-dice-purple: linear-gradient(
-		135deg,
-		color-mix(in srgb, var(--color-dice-purple) 60%, white),
-		var(--color-dice-purple) 50%,
-		color-mix(in srgb, var(--color-dice-purple) 60%, black)
-	);
+  --color-negative: #f82738;
+  --color-negative-hover: #ff3b3b;
+  --color-negative-accent: #ff6f61;
+  --color-negative-text: #a61b29;
+  --color-negative-surface: #fbe4e2;
+  --color-on-negative: var(--color-black);
 
-	/* The dice colours lifted toward white, so a gradient of them stays vivid on a dark ground. */
-	--color-dice-red-bright: color-mix(in srgb, var(--color-dice-red) 70%, white);
-	--color-dice-green-bright: color-mix(in srgb, var(--color-dice-green) 70%, white);
-	--color-dice-blue-bright: color-mix(in srgb, var(--color-dice-blue) 70%, white);
-	--color-dice-purple-bright: color-mix(in srgb, var(--color-dice-purple) 70%, white);
+  /* Cash-flow charts */
+  --color-chart-income: #02772c;
+  --color-chart-spending: #566674;
+  --color-chart-transfer: #1d4ed8;
 
-	/* One gradient of the dice colours per bonus tier, wider with the payout: two colours, three, then all four. */
-	--gradient-tier-twenty: linear-gradient(90deg, var(--color-dice-green-bright), var(--color-dice-blue-bright));
-	--gradient-tier-bullseye: linear-gradient(
-		90deg,
-		var(--color-dice-blue-bright),
-		var(--color-dice-purple-bright),
-		var(--color-dice-red-bright)
-	);
-	/* Ends on its first colour so it can scroll without a seam. */
-	--gradient-tier-max: linear-gradient(
-		90deg,
-		var(--color-dice-red-bright),
-		var(--color-dice-green-bright),
-		var(--color-dice-blue-bright),
-		var(--color-dice-purple-bright),
-		var(--color-dice-red-bright)
-	);
-
-	--color-negative: #f82738;
-	--color-negative-hover: #ff3b3b;
-	--color-negative-accent: #ff6f61;
+  --color-debug: #32ff32;
 }
