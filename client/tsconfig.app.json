@@ -1,0 +1,34 @@
+﻿{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client", "vite-plugin-svgr/client"],
+    "paths": {
+      "@ui-kit": ["./src/ui-kit/index.ts"],
+      "@ui-kit/*": ["./src/ui-kit/*"],
+      "@game-utils/*": ["./src/ui-kit/utils/*"],
+      "@icons": ["./src/ui-kit/icons/index.ts"],
+      "@icons/*": ["./src/ui-kit/icons/*"]
+    },
+    "allowArbitraryExtensions": true,
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src"]
+}
+
+
