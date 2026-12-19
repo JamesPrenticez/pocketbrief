@@ -1,4 +1,12 @@
-/* Cinzel + Inter are loaded from Google Fonts in index.html */
+/* Inter is loaded from Google Fonts in index.html; Aronui is bundled. */
+@font-face {
+	font-family: "Aronui";
+	src: url("../assets/fonts/aronui/aronui-bold.otf") format("opentype");
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
+}
+
 :root {
 	--font-size-legal: 1rem;
 	--font-size-xxs: 1.2rem;
@@ -22,8 +30,8 @@
 	--font-weight-normal: 400;
 
 	/* Display font — headings, buttons, anything punchy. Swap this one line to test a new font. */
-	--font-display: "Cinzel", serif;
-	--font-display-legal: 100 1.2rem "Cinzel";
+	--font-display: "Aronui", sans-serif;
+	--font-display-legal: 100 1.2rem "Aronui";
 	--font-display-xxs: var(--font-weight-bold) var(--font-size-xxs) / 1 var(--font-display);
 	--font-display-xs: var(--font-weight-bold) var(--font-size-xs) / 1 var(--font-display);
 	--font-display-base: var(--font-weight-bold) var(--font-size-base) / 1 var(--font-display);
