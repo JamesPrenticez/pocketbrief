@@ -1,21 +1,29 @@
+import { useState } from 'react'
 import styled from 'styled-components'
+import { type Goal, useList, useSave } from '../api'
+import { AddDialog, Dialog, Form, type Kind } from '../components/form/form'
+import { finishDate, monthKey, parseYmd, period } from '../dates'
 import {
   Button,
   Card,
   CardTitle,
+  Empty,
+  LinkButton,
   List,
   Muted,
   Page,
   PageHeader,
+  Pending,
   Pill,
   Progress,
+  Remove,
   Stat,
   StatGrid,
   type Tone,
   money,
 } from './shared'
 
-type Status = 'on-track' | 'behind' | 'done'
+type Status = 'on-track' | 'behind' | 'done' | 'no-plan'
 
 const STATUS: Record<Status, { text: string; tone: Tone; color: string }> = {
   'on-track': {
@@ -25,58 +33,32 @@ const STATUS: Record<Status, { text: string; tone: Tone; color: string }> = {
   },
   behind: { text: 'Behind', tone: 'warning', color: 'var(--color-warning)' },
   done: { text: 'Reached', tone: 'positive', color: 'var(--color-primary)' },
+  'no-plan': {
+    text: 'No plan',
+    tone: 'neutral',
+    color: 'var(--color-chart-transfer)',
+  },
 }
 
-// Mock data: replace with the real API.
-const GOALS: {
-  name: string
-  saved: number
-  target: number
-  monthly: number
-  status: Status
-  note: string
-}[] = [
-  {
-    name: 'Emergency fund',
-    saved: 4200,
-    target: 6000,
-    monthly: 300,
-    status: 'on-track',
-    note: 'done by Jun 2027',
-  },
-  {
-    name: 'Japan trip',
-    saved: 1850,
-    target: 4500,
-    monthly: 250,
-    status: 'behind',
-    note: 'due Sep 2027, on pace for Nov',
-  },
-  {
-    name: 'House deposit',
-    saved: 12800,
-    target: 60000,
-    monthly: 900,
-    status: 'on-track',
-    note: 'done by May 2031',
-  },
-  {
-    name: 'New laptop',
-    saved: 1800,
-    target: 1800,
-    monthly: 0,
-    status: 'done',
-    note: 'reached 12 Nov 2026',
-  },
-]
+const monthLabel = (d: Date) =>
+  d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
 
-const BUDGETS: [category: string, spent: number, limit: number][] = [
-  ['Groceries', 412, 500],
-  ['Eating out', 236, 200],
-  ['Transport', 148, 220],
-  ['Fun', 96, 150],
-  ['Bills', 1210, 1300],
-]
+// Where a goal stands, worked out from its numbers each time. Nothing about progress is stored.
+// "Behind" compares months, so finishing in the same month as the target date still counts as on track.
+const progress = (g: Goal): { status: Status; note: string } => {
+  const left = g.target - g.saved
+  if (left <= 0) return { status: 'done', note: 'Goal reached' }
+  const finish = finishDate(left, g.monthly)
+  if (!finish)
+    return { status: 'no-plan', note: 'Set a monthly amount to get a finish date' }
+  const due = g.due ? parseYmd(g.due) : null
+  return {
+    status: due && monthKey(finish) > monthKey(due) ? 'behind' : 'on-track',
+    note: due
+      ? `due ${monthLabel(due)}, on pace for ${monthLabel(finish)}`
+      : `done by ${monthLabel(finish)}`,
+  }
+}
 
 const Grid = styled.div`
   display: grid;
@@ -154,11 +136,37 @@ const Ring = ({ pct, color }: { pct: number; color: string }) => (
   </svg>
 )
 
+
+const Actions = styled.div`
+  display: flex;
+  gap: var(--spacing-md);
+  font-size: var(--font-size-xxs);
+`
+
 export const Goals = () => {
-  const saved = GOALS.reduce((sum, g) => sum + g.saved, 0)
-  const target = GOALS.reduce((sum, g) => sum + g.target, 0)
-  const monthly = GOALS.reduce((sum, g) => sum + g.monthly, 0)
-  const reached = GOALS.filter((g) => g.status === 'done').length
+  const [adding, setAdding] = useState<Kind | null>(null)
+  const [topUp, setTopUp] = useState<Goal | null>(null)
+  const goals = useList('goals')
+  const budgets = useList('budgets')
+  const expenses = useList('expenses')
+  const save = useSave('goals')
+  if (!goals.data || !budgets.data || !expenses.data)
+    return <Pending q={[goals, budgets, expenses]} />
+
+  const saved = goals.data.reduce((sum, g) => sum + g.saved, 0)
+  const target = goals.data.reduce((sum, g) => sum + g.target, 0)
+  const monthly = goals.data.reduce((sum, g) => sum + g.monthly, 0)
+  const reached = goals.data.filter((g) => g.saved >= g.target).length
+
+  // Budgets are monthly, so "spent" is this month's expenses in the category.
+  const thisMonth = period('Month')
+  const spentOn = (category: string) =>
+    expenses.data
+      .filter((e) => {
+        const t = new Date(e.at)
+        return e.category === category && t >= thisMonth.from && t < thisMonth.to
+      })
+      .reduce((sum, e) => sum + e.amount, 0)
 
   return (
     <Page>
@@ -166,79 +174,136 @@ export const Goals = () => {
         title="Goals"
         subtitle="What you're saving for, and how close you are."
       >
-        <Button type="button">New goal</Button>
+        <Button type="button" onClick={() => setAdding('goal')}>
+          New goal
+        </Button>
       </PageHeader>
 
       <StatGrid>
         <Stat label="Saved so far" value={money(saved)}>
           <Muted>
-            of {money(target)} across {GOALS.length} goals
+            of {money(target)} across {goals.data.length}{' '}
+            {goals.data.length === 1 ? 'goal' : 'goals'}
           </Muted>
         </Stat>
         <Stat label="Saving per month" value={money(monthly)} />
-        <Stat label="Goals reached" value={`${reached} of ${GOALS.length}`} />
+        <Stat
+          label="Goals reached"
+          value={`${reached} of ${goals.data.length}`}
+        />
       </StatGrid>
 
-      <Grid>
-        {GOALS.map((g) => {
-          const s = STATUS[g.status]
-          return (
-            <GoalCard key={g.name}>
-              <Ring
-                pct={Math.round((g.saved / g.target) * 100)}
-                color={s.color}
-              />
-              <Body>
-                <GoalName>{g.name}</GoalName>
-                <div>
-                  {money(g.saved)} <Muted>of {money(g.target)}</Muted>
-                </div>
-                <Muted>
-                  {g.monthly > 0 && `${money(g.monthly)}/mo · `}
-                  {g.note}
-                </Muted>
-                <Pill $tone={s.tone}>{s.text}</Pill>
-              </Body>
-            </GoalCard>
-          )
-        })}
-      </Grid>
-
-      <Card>
-        <CardTitle>Monthly budgets</CardTitle>
-        <List>
-          {BUDGETS.map(([category, spent, limit]) => {
-            const over = spent > limit
-            const color = over
-              ? 'var(--color-negative)'
-              : spent / limit > 0.85
-                ? 'var(--color-warning)'
-                : 'var(--color-secondary)'
+      {goals.data.length === 0 ? (
+        <Empty>
+          No goals yet. Pick something to save for — a trip, a rainy-day fund, a
+          deposit — and we'll show how close you are.
+        </Empty>
+      ) : (
+        <Grid>
+          {goals.data.map((g) => {
+            const { status, note } = progress(g)
+            const s = STATUS[status]
             return (
-              <li key={category}>
-                <Row>
-                  <span>{category}</span>
-                  <span>
-                    {over && (
-                      <Pill $tone="negative">
-                        Over by {money(spent - limit)}
-                      </Pill>
-                    )}{' '}
-                    <strong>{money(spent)}</strong>{' '}
-                    <Muted>of {money(limit)}</Muted>
-                  </span>
-                </Row>
-                <Progress
-                  value={spent}
-                  max={limit}
-                  color={color}
-                  label={`${category} budget used`}
+              <GoalCard key={g.id}>
+                <Ring
+                  pct={Math.min(100, Math.round((g.saved / g.target) * 100))}
+                  color={s.color}
                 />
-              </li>
+                <Body>
+                  <GoalName>{g.name}</GoalName>
+                  <div>
+                    {money(g.saved)} <Muted>of {money(g.target)}</Muted>
+                  </div>
+                  <Muted>
+                    {g.monthly > 0 && `${money(g.monthly)}/mo · `}
+                    {note}
+                  </Muted>
+                  <Pill $tone={s.tone}>{s.text}</Pill>
+                  <Actions>
+                    {status !== 'done' && (
+                      <LinkButton type="button" onClick={() => setTopUp(g)}>
+                        Add savings
+                      </LinkButton>
+                    )}
+                    <Remove path="goals" id={g.id} label={g.name} />
+                  </Actions>
+                </Body>
+              </GoalCard>
             )
           })}
-        </List>
+        </Grid>
+      )}
+
+      <Card>
+        <Row>
+          <CardTitle>Monthly budgets</CardTitle>
+          <Button type="button" onClick={() => setAdding('budget')}>
+            Add budget
+          </Button>
+        </Row>
+        {budgets.data.length === 0 ? (
+          <Muted>
+            No budgets yet. Add a limit for a category to see how this month's
+            spending compares.
+          </Muted>
+        ) : (
+          <List>
+            {budgets.data.map((b) => {
+              const spent = spentOn(b.category)
+              const over = spent > b.limit
+              const color = over
+                ? 'var(--color-negative)'
+                : spent / b.limit > 0.85
+                  ? 'var(--color-warning)'
+                  : 'var(--color-secondary)'
+              return (
+                <li key={b.id}>
+                  <Row>
+                    <span>{b.category}</span>
+                    <span>
+                      {over && (
+                        <Pill $tone="negative">
+                          Over by {money(spent - b.limit)}
+                        </Pill>
+                      )}{' '}
+                      <strong>{money(spent)}</strong>{' '}
+                      <Muted>of {money(b.limit)}</Muted>{' '}
+                      <Remove
+                        path="budgets"
+                        id={b.id}
+                        label={`${b.category} budget`}
+                      />
+                    </span>
+                  </Row>
+                  <Progress
+                    value={spent}
+                    max={b.limit}
+                    color={color}
+                    label={`${b.category} budget used`}
+                  />
+                </li>
+              )
+            })}
+          </List>
+        )}
       </Card>
+
+      {adding && <AddDialog kind={adding} onClose={() => setAdding(null)} />}
+
+      {topUp && (
+        <Dialog title={`Add to ${topUp.name}`} onClose={() => setTopUp(null)}>
+          <Form
+            fields={[{ name: 'amount', label: 'Amount saved', type: 'number' }]}
+            submit="Add savings"
+            onSubmit={async (v) => {
+              // Rounded to cents so 0.1 + 0.2 doesn't get stored as 0.30000000000000004.
+              const saved = Math.round((topUp.saved + +v.amount) * 100) / 100
+              await save.mutateAsync({ ...topUp, saved })
+              setTopUp(null)
+            }}
+          />
+        </Dialog>
+      )}
     </Page>
   )
 }

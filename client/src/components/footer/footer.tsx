@@ -7,6 +7,7 @@ const COLUMNS = [
       ['Hub', '/hub'],
       ['Goals', '/goals'],
       ['Costs', '/costs'],
+      ['Setup', '/setup'],
     ],
   },
   {

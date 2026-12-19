@@ -67,8 +67,28 @@ auth.MapPost("/logout", async (SignInManager<IdentityUser> signIn) =>
 });
 
 // Sits outside the rate-limited group: the SPA calls it on every page load to ask "am I logged in?".
-app.MapGet("/api/me", (ClaimsPrincipal user) => new { email = user.FindFirstValue(ClaimTypes.Email) })
-    .RequireAuthorization();
+// onboarded tells the client whether to show the setup tutorial.
+app.MapGet("/api/me", async (ClaimsPrincipal user, AppDbContext db) =>
+{
+    var uid = user.Uid();
+    return new { email = user.FindFirstValue(ClaimTypes.Email), onboarded = await db.Profiles.AnyAsync(p => p.UserId == uid) };
+}).RequireAuthorization();
+
+app.MapPost("/api/setup/complete", async (ClaimsPrincipal user, AppDbContext db) =>
+{
+    var uid = user.Uid();
+    if (!await db.Profiles.AnyAsync(p => p.UserId == uid))
+    {
+        db.Profiles.Add(new Profile { UserId = uid, CompletedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+    }
+    return Results.NoContent();
+}).RequireAuthorization();
+
+app.MapCrud<Expense>("/api/expenses");
+app.MapCrud<Cost>("/api/costs");
+app.MapCrud<Goal>("/api/goals");
+app.MapCrud<Budget>("/api/budgets");
 
 app.MapGet("/api/ping", () => new { message = "pong from .NET", time = DateTime.UtcNow });
 

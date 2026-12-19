@@ -1,33 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace PocketBrief.Api.Tests;
 
-// xUnit builds a fresh instance per test, so each test gets its own host and throwaway SQLite file.
-// That keeps lockout state and the per-IP rate limiter from leaking between tests.
-public sealed class AuthTests : IDisposable
+public sealed class AuthTests : ApiTestBase
 {
     const string Email = "sam@example.com";
-    const string Password = "Correct-Horse-9";
-
-    readonly string _db = Path.Combine(Path.GetTempPath(), $"pocketbrief-test-{Guid.NewGuid():N}.db");
-    readonly WebApplicationFactory<Program> _factory;
-    readonly HttpClient _http; // keeps cookies between calls, like a browser
-
-    public AuthTests()
-    {
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.UseSetting("ConnectionStrings:Default", $"Data Source={_db};Pooling=False"));
-        _http = _factory.CreateClient();
-    }
-
-    public void Dispose()
-    {
-        _http.Dispose();
-        _factory.Dispose();
-        File.Delete(_db);
-    }
 
     Task<HttpResponseMessage> Post(string path, string password = Password) =>
         _http.PostAsJsonAsync($"/api/auth/{path}", new { email = Email, password });

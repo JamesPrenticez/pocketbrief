@@ -4,6 +4,9 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- AD0001 = "analyzer crashed". The route-handler analyzer can't cope with MapCrud<T>'s generic body parameter (Data.cs).
+         The routes themselves are fine: DataTests drives every one of them. -->
+    <NoWarn>$(NoWarn);AD0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { call } from './api'
 
 // Login sets an HttpOnly cookie, so the client never handles a token: fetch sends the cookie by itself
 // (same origin, thanks to the Vite proxy). That is also why none of this code can leak a session to XSS.
@@ -24,11 +25,11 @@ const post = async (path: string, body?: unknown) => {
   if (!res.ok) throw new Error(await failure(res))
 }
 
-// undefined = still asking the server, null = logged out.
+// undefined = still asking the server, null = logged out. onboarded = they've finished (or skipped) the setup tutorial.
 export const useMe = () =>
   useQuery({
     queryKey: ['me'],
-    queryFn: async (): Promise<{ email: string } | null> => {
+    queryFn: async (): Promise<{ email: string; onboarded: boolean } | null> => {
       const res = await fetch('/api/me')
       return res.ok ? res.json() : null
     },
@@ -64,6 +65,19 @@ export const useLogout = () => {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: () => post('logout'),
-    onSuccess: () => qc.setQueryData(['me'], null),
+    onSuccess: () => {
+      // Drop every cached expense/cost/goal, or the next person to sign in on this tab would briefly see them.
+      qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
+      qc.setQueryData(['me'], null)
+    },
+  })
+}
+
+export const useFinishSetup = () => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => call('POST', 'setup/complete'),
+    onSuccess: () =>
+      qc.setQueryData(['me'], (me: { email: string; onboarded: boolean } | null) => me && { ...me, onboarded: true }),
   })
 }

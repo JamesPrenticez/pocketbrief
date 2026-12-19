@@ -165,6 +165,7 @@ const MenuItem = styled.button`
   color: var(--color-text);
   font-size: var(--font-size-xs);
   text-align: left;
+  text-decoration: none; /* also rendered as a link */
   white-space: nowrap;
   cursor: pointer;
 
@@ -234,6 +235,9 @@ export const Nav = () => {
             {open && (
               <Menu id="user-menu">
                 {/* next: Settings once there's a settings page */}
+                <MenuItem as="a" href="/setup">
+                  Setup
+                </MenuItem>
                 <MenuItem type="button" onClick={close}>
                   Settings
                 </MenuItem>

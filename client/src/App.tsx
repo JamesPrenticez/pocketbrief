@@ -6,12 +6,14 @@ import { Costs } from './pages/costs'
 import { Goals } from './pages/goals'
 import { Hub } from './pages/hub'
 import { Login } from './pages/login'
+import { Setup } from './pages/setup'
 
 // Nav links are plain <a href>, so a page load picks the page. Swap for a router once pages need client-side navigation.
 const PAGES: Record<string, () => React.JSX.Element> = {
   '/hub': Hub,
   '/goals': Goals,
   '/costs': Costs,
+  '/setup': Setup, // new users get it automatically; everyone else can reopen it to add or fix things
 }
 
 const Container = styled.div`
@@ -37,7 +39,8 @@ export const App = () => {
     <Container>
       <Nav />
 
-      <Main>{me ? <CurrentPage /> : <Login />}</Main>
+      {/* Signed out -> login. Signed in but new -> setup tutorial (skippable). Otherwise the page. */}
+      <Main>{!me ? <Login /> : !me.onboarded ? <Setup /> : <CurrentPage />}</Main>
 
       <Footer />
     </Container>

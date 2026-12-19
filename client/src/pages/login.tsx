@@ -1,49 +1,18 @@
 import { type FormEvent, useState } from 'react'
 import styled from 'styled-components'
 import { useLogin } from '../auth'
-import { Button, Card, Muted, Page, PageHeader } from './shared'
-
-// Page fills the space between Nav and Footer, so centering its content centers the form on both axes.
-const CenteredPage = styled(Page)`
-  align-items: center;
-  justify-content: center;
-`
-
-const Column = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-lg);
-  width: 100%;
-  max-width: 44rem;
-
-  & > header {
-    justify-content: center; /* PageHeader's title block */
-    text-align: center;
-  }
-`
-
-const Field = styled.label`
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-`
-
-const TextInput = styled.input`
-  height: var(--height-control);
-  padding: 0 var(--spacing-sm);
-  background: var(--color-background);
-  border: var(--border-thickness) solid var(--color-border);
-  border-radius: var(--border-radius-md);
-  color: var(--color-text);
-  font: inherit;
-
-  &:focus-visible {
-    outline: 2px solid var(--color-focus);
-    outline-offset: 2px;
-  }
-`
+import {
+  Button,
+  Card,
+  CenteredPage,
+  Column,
+  ErrorText,
+  Field,
+  LinkButton,
+  Muted,
+  PageHeader,
+  TextInput,
+} from './shared'
 
 const CheckRow = styled.label`
   display: flex;
@@ -58,20 +27,6 @@ const CheckRow = styled.label`
     height: 1.6rem;
     accent-color: var(--color-primary);
   }
-`
-
-const ErrorText = styled.p`
-  color: var(--color-negative-text);
-`
-
-const LinkButton = styled.button`
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--color-primary);
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
 `
 
 export const Login = () => {

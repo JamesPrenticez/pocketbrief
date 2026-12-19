@@ -15,7 +15,7 @@ Browser (React)                Vite dev proxy              .NET API (:5000)
                      (HttpOnly, SameSite=Strict)
 ```
 
-The important idea: **after login the browser holds a cookie, and JavaScript can't read it.** React never sees a token or a password hash. It only asks `/api/me` "who am I?" and gets either `{ email }` or `401`.
+The important idea: **after login the browser holds a cookie, and JavaScript can't read it.** React never sees a token or a password hash. It only asks `/api/me` "who am I?" and gets either `{ email, onboarded }` or `401`. (`onboarded` is whether they've finished the setup tutorial; see [server/Data.cs](../server/Data.cs).)
 
 | Where | What |
 |---|---|
@@ -135,7 +135,7 @@ pocketbrief.auth=CfDJ8...; expires=<14 days>; path=/; samesite=strict; httponly
 3. **No email sending.** `AddIdentityApiEndpoints` registers a no-op email sender, so confirm-email and forgot-password do nothing, and emails aren't verified. Before launch, implement `IEmailSender<IdentityUser>` and set `SignIn.RequireConfirmedEmail = true`.
 4. **CSRF relies on `SameSite=Strict` alone.** No antiforgery tokens. That's solid for a same-site SPA in modern browsers, but it's the only layer.
 5. **Rate limiter behind a proxy.** Without `UseForwardedHeaders`, every user behind a reverse proxy looks like one IP and shares one bucket.
-6. **Cached data survives logout.** Today only `['me']` is cached. Once you add expense queries, clear the react-query cache on logout so the next user on the same tab can't see them.
+6. ~~**Cached data survives logout.**~~ Fixed: `useLogout` in [auth.ts](../client/src/auth.ts) removes every cached query except `['me']`, so the next person to sign in on the same tab never sees the previous user's expenses.
 7. **Bearer tokens are also accepted.** `AddIdentityApiEndpoints` enables both cookie and bearer auth, so `login` without `useCookies` or `useSessionCookies` returns an opaque bearer token. We don't use it. It's off the UI path but still there.
 8. **No breached-password check and no MFA yet.** MFA is already supported by `POST /manage/2fa`; it needs UI.
 

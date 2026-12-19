@@ -1,125 +1,26 @@
 import { useState } from 'react'
 import styled from 'styled-components'
+import { type Expense as ExpenseRow, useList } from '../api'
+import { AddDialog, type Kind } from '../components/form/form'
+import { PERIOD_NAMES, type PeriodName, period, when } from '../dates'
 import {
   Button,
   Card,
   CardTitle,
+  Empty,
   List,
   Muted,
   Page,
   PageHeader,
+  Pending,
   Pill,
   Progress,
-  SERIES,
+  Remove,
   Stat,
   StatGrid,
+  categoryColour,
   money,
 } from './shared'
-
-type Bucket = readonly [label: string, spent: number]
-interface PeriodData {
-  label: string // "Today", "This week"...
-  by: string // what the chart buckets are
-  prevLabel: string
-  total: number
-  prev: number
-  budget: number
-  buckets: Bucket[]
-}
-
-// Mock data: replace with the real API. The four periods are the product's core views.
-const PERIODS: Record<'Day' | 'Week' | 'Month' | 'Year', PeriodData> = {
-  Day: {
-    label: 'Today',
-    by: 'by time of day',
-    prevLabel: 'yesterday',
-    total: 64.2,
-    prev: 81.5,
-    budget: 80,
-    buckets: [
-      ['6a', 0],
-      ['9a', 4.5],
-      ['12p', 18.2],
-      ['3p', 3.5],
-      ['6p', 32],
-      ['9p', 6],
-    ],
-  },
-  Week: {
-    label: 'This week',
-    by: 'by day',
-    prevLabel: 'last week',
-    total: 412.6,
-    prev: 389.1,
-    budget: 500,
-    buckets: [
-      ['Mon', 48.3],
-      ['Tue', 22.1],
-      ['Wed', 71.4],
-      ['Thu', 38.9],
-      ['Fri', 96.2],
-      ['Sat', 104.5],
-      ['Sun', 31.2],
-    ],
-  },
-  Month: {
-    label: 'This month',
-    by: 'by week',
-    prevLabel: 'last month',
-    total: 1840,
-    prev: 1962,
-    budget: 2200,
-    buckets: [
-      ['Wk 1', 412],
-      ['Wk 2', 388],
-      ['Wk 3', 465],
-      ['Wk 4', 347],
-      ['Wk 5', 228],
-    ],
-  },
-  Year: {
-    label: 'This year',
-    by: 'by month',
-    prevLabel: 'last year',
-    total: 21460,
-    prev: 20110,
-    budget: 26000,
-    buckets: [
-      ['J', 1620],
-      ['F', 1740],
-      ['M', 1810],
-      ['A', 1690],
-      ['M', 1925],
-      ['J', 1780],
-      ['J', 1850],
-      ['A', 1960],
-      ['S', 1730],
-      ['O', 1880],
-      ['N', 1790],
-      ['D', 1685],
-    ],
-  },
-}
-type PeriodName = keyof typeof PERIODS
-
-// Shares of the period total, so every period reuses one list.
-const CATEGORIES: [name: string, share: number][] = [
-  ['Groceries', 0.31],
-  ['Bills', 0.2],
-  ['Eating out', 0.19],
-  ['Transport', 0.16],
-  ['Fun', 0.14],
-]
-
-const RECENT: [name: string, category: string, when: string, amount: number][] =
-  [
-    ['Fresh Market', 'Groceries', 'Today', 48.2],
-    ['City Transit', 'Transport', 'Today', 16],
-    ['Corner Cafe', 'Eating out', 'Yesterday', 9.5],
-    ['Power Co', 'Bills', 'Yesterday', 142],
-    ['Cinema', 'Fun', 'Sat', 27],
-    ['Bakery', 'Eating out', 'Fri', 12.4],
-  ]
 
 const Segmented = styled.div`
   display: inline-flex;
@@ -251,134 +152,199 @@ const Expense = styled.li`
   }
 `
 
+const Side = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-xs);
+`
+
+const sum = (rows: ExpenseRow[]) => rows.reduce((total, e) => total + e.amount, 0)
+
 export const Hub = () => {
   const [name, setName] = useState<PeriodName>('Month')
-  const p = PERIODS[name]
+  const [adding, setAdding] = useState<Kind | null>(null)
+  const expenses = useList('expenses')
+  const budgets = useList('budgets')
+  if (!expenses.data || !budgets.data) return <Pending q={[expenses, budgets]} />
 
-  const cents = p.total < 1000
-  const left = p.budget - p.total
-  const delta = p.total - p.prev
-  const max = Math.max(...p.buckets.map(([, v]) => v))
-  const peak = p.buckets.findIndex(([, v]) => v === max)
-  const topShare = CATEGORIES[0][1]
+  const all = expenses.data
+  const p = period(name)
+  const within = (from: Date, to: Date) =>
+    all.filter((e) => {
+      const t = new Date(e.at)
+      return t >= from && t < to
+    })
+  const mine = within(p.from, p.to)
+  const total = sum(mine)
+  const delta = total - sum(within(p.prevFrom, p.from))
+  const budget = budgets.data.reduce((t, b) => t + b.limit, 0) * p.perMonth
+  const left = budget - total
+  const cents = total < 1000
+
+  const buckets = p.ticks.map(
+    (tick, i) =>
+      [tick, sum(mine.filter((e) => p.bucket(new Date(e.at)) === i))] as const,
+  )
+  const max = Math.max(...buckets.map(([, v]) => v))
+  const peak = max > 0 ? buckets.findIndex(([, v]) => v === max) : -1
+
+  const byCategory = new Map<string, number>()
+  for (const e of mine)
+    byCategory.set(e.category, (byCategory.get(e.category) ?? 0) + e.amount)
+  const categories = [...byCategory].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  const biggest = categories[0]
+
+  const recent = [...all]
+    .sort((a, b) => +new Date(b.at) - +new Date(a.at))
+    .slice(0, 6)
 
   return (
     <Page>
       <PageHeader title="Hub" subtitle="Where your money went, at a glance.">
-        <Button type="button">New expense</Button>
+        <Button type="button" onClick={() => setAdding('expense')}>
+          New expense
+        </Button>
       </PageHeader>
 
-      <Segmented role="group" aria-label="Time period">
-        {(Object.keys(PERIODS) as PeriodName[]).map((n) => (
-          <Segment
-            key={n}
-            type="button"
-            aria-pressed={n === name}
-            onClick={() => setName(n)}
-          >
-            {n}
-          </Segment>
-        ))}
-      </Segmented>
-
-      <StatGrid>
-        <Stat
-          label={`Spent ${p.label.toLowerCase()}`}
-          value={money(p.total, cents)}
-        >
-          <Pill $tone={delta > 0 ? 'negative' : 'positive'}>
-            {delta > 0 ? '+' : '−'}
-            {money(Math.abs(delta), cents)} vs {p.prevLabel}
-          </Pill>
-        </Stat>
-
-        <Stat
-          label={left >= 0 ? 'Left in budget' : 'Over budget'}
-          value={money(Math.abs(left), cents)}
-        >
-          <Progress
-            value={p.total}
-            max={p.budget}
-            color={
-              left >= 0 ? 'var(--color-secondary)' : 'var(--color-negative)'
-            }
-            label="Budget used"
-          />
-          <Muted>of {money(p.budget)}</Muted>
-        </Stat>
-
-        <Stat label="Biggest category" value={CATEGORIES[0][0]}>
-          <Muted>{money(p.total * topShare, cents)} so far</Muted>
-        </Stat>
-      </StatGrid>
-
-      <Split>
-        <Card>
-          <CardTitle>Spending {p.by}</CardTitle>
-          <Chart
-            role="img"
-            aria-label={`Spending ${p.by}, peaking at ${p.buckets[peak][0]} with ${money(max, cents)}`}
-          >
-            {p.buckets.map(([label, v], i) => (
-              <Col
-                key={i}
-                title={`${label}: ${money(v, true)}`}
-                data-peak={i === peak || undefined}
+      {all.length === 0 ? (
+        <Empty>
+          Nothing logged yet. Add your first expense and this page fills in:
+          spending by day, week, month and year, and where it went.
+        </Empty>
+      ) : (
+        <>
+          <Segmented role="group" aria-label="Time period">
+            {PERIOD_NAMES.map((n) => (
+              <Segment
+                key={n}
+                type="button"
+                aria-pressed={n === name}
+                onClick={() => setName(n)}
               >
-                <Value>{money(v)}</Value>
-                <Bar
-                  style={{ height: `${Math.max(0.4, (v / max) * 16)}rem` }}
-                />
-                <Tick>{label}</Tick>
-              </Col>
+                {n}
+              </Segment>
             ))}
-          </Chart>
-        </Card>
+          </Segmented>
 
-        <Card>
-          <CardTitle>Where it went</CardTitle>
-          <List>
-            {CATEGORIES.map(([cat, share], i) => (
-              <li key={cat}>
-                <Row>
-                  <span>{cat}</span>
-                  <Muted>{Math.round(share * 100)}%</Muted>
-                  <strong>{money(p.total * share, cents)}</strong>
-                </Row>
+          <StatGrid>
+            <Stat
+              label={`Spent ${p.label.toLowerCase()}`}
+              value={money(total, cents)}
+            >
+              <Pill $tone={delta > 0 ? 'negative' : 'positive'}>
+                {delta > 0 ? '+' : '−'}
+                {money(Math.abs(delta), cents)} vs {p.prevLabel}
+              </Pill>
+            </Stat>
+
+            {budget > 0 ? (
+              <Stat
+                label={left >= 0 ? 'Left in budget' : 'Over budget'}
+                value={money(Math.abs(left), cents)}
+              >
                 <Progress
-                  value={share}
-                  max={topShare}
-                  color={SERIES[i]}
-                  label={`${cat} share of spending`}
+                  value={total}
+                  max={budget}
+                  color={
+                    left >= 0 ? 'var(--color-secondary)' : 'var(--color-negative)'
+                  }
+                  label="Budget used"
                 />
-              </li>
-            ))}
-          </List>
-        </Card>
-      </Split>
+                <Muted>of {money(budget)}</Muted>
+              </Stat>
+            ) : (
+              <Stat label="Budget" value="Not set">
+                <Button
+                  type="button"
+                  style={{ alignSelf: 'flex-start' }}
+                  onClick={() => setAdding('budget')}
+                >
+                  Set a budget
+                </Button>
+              </Stat>
+            )}
 
-      <Card>
-        <CardTitle>Recent expenses</CardTitle>
-        <List>
-          {RECENT.map(([merchant, cat, when, amount]) => (
-            <Expense key={merchant}>
-              <div>
-                <div>{merchant}</div>
-                <Muted>
-                  <Dot
-                    style={{
-                      background:
-                        SERIES[CATEGORIES.findIndex(([c]) => c === cat)],
-                    }}
-                  />
-                  {cat} · {when}
-                </Muted>
-              </div>
-              <strong>{money(amount, true)}</strong>
-            </Expense>
-          ))}
-        </List>
-      </Card>
+            <Stat label="Biggest category" value={biggest?.[0] ?? '—'}>
+              {biggest && <Muted>{money(biggest[1], cents)} so far</Muted>}
+            </Stat>
+          </StatGrid>
+
+          <Split>
+            <Card>
+              <CardTitle>Spending {p.by}</CardTitle>
+              <Chart
+                role="img"
+                aria-label={`Spending ${p.by}${peak >= 0 ? `, peaking at ${buckets[peak][0]} with ${money(max, cents)}` : ', nothing yet'}`}
+              >
+                {buckets.map(([label, v], i) => (
+                  <Col
+                    key={i}
+                    title={`${label}: ${money(v, true)}`}
+                    data-peak={i === peak || undefined}
+                  >
+                    <Value>{money(v)}</Value>
+                    <Bar
+                      style={{
+                        height: `${Math.max(0.4, max > 0 ? (v / max) * 16 : 0)}rem`,
+                      }}
+                    />
+                    <Tick>{label}</Tick>
+                  </Col>
+                ))}
+              </Chart>
+            </Card>
+
+            <Card>
+              <CardTitle>Where it went</CardTitle>
+              {categories.length === 0 ? (
+                <Muted>Nothing spent {p.label.toLowerCase()}.</Muted>
+              ) : (
+                <List>
+                  {categories.map(([cat, amount]) => (
+                    <li key={cat}>
+                      <Row>
+                        <span>{cat}</span>
+                        <Muted>{Math.round((amount / total) * 100)}%</Muted>
+                        <strong>{money(amount, cents)}</strong>
+                      </Row>
+                      <Progress
+                        value={amount}
+                        max={biggest[1]}
+                        color={categoryColour(cat)}
+                        label={`${cat} share of spending`}
+                      />
+                    </li>
+                  ))}
+                </List>
+              )}
+            </Card>
+          </Split>
+
+          <Card>
+            <CardTitle>Recent expenses</CardTitle>
+            <List>
+              {recent.map((e) => (
+                <Expense key={e.id}>
+                  <div>
+                    <div>{e.name}</div>
+                    <Muted>
+                      <Dot style={{ background: categoryColour(e.category) }} />
+                      {e.category} · {when(new Date(e.at))}
+                    </Muted>
+                  </div>
+                  <Side>
+                    <strong>{money(e.amount, true)}</strong>
+                    <Remove path="expenses" id={e.id} label={e.name} />
+                  </Side>
+                </Expense>
+              ))}
+            </List>
+          </Card>
+        </>
+      )}
+
+      {adding && <AddDialog kind={adding} onClose={() => setAdding(null)} />}
     </Page>
   )
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import styled from 'styled-components'
+import { type Rows, useRemove } from '../api'
 
 // One place to change currency/locale once there's a real user setting.
 export const money = (n: number, cents = false) =>
@@ -10,8 +11,23 @@ export const money = (n: number, cents = false) =>
     maximumFractionDigits: cents ? 2 : 0,
   })
 
-// Category / chart colours, assigned by index so adjacent items stay distinguishable.
-export const SERIES = [
+// ponytail: fixed list so budgets and spending always agree on spelling. Custom categories later = free text + a datalist.
+export const CATEGORIES = [
+  'Groceries',
+  'Eating out',
+  'Transport',
+  'Bills',
+  'Housing',
+  'Utilities',
+  'Insurance',
+  'Health',
+  'Subscriptions',
+  'Fun',
+  'Other',
+]
+
+// Chart colours. A category keeps the same colour everywhere, picked by its place in CATEGORIES.
+const SERIES = [
   'var(--color-primary)',
   'var(--color-chart-transfer)',
   'var(--color-warning)',
@@ -19,6 +35,8 @@ export const SERIES = [
   'var(--color-chart-spending)',
   'var(--color-negative-accent)',
 ]
+export const categoryColour = (category: string) =>
+  SERIES[Math.max(0, CATEGORIES.indexOf(category)) % SERIES.length]
 
 // Body text is bold with line-height 100% globally, so pages reset that once here.
 export const Page = styled.div`
@@ -163,7 +181,7 @@ export const Progress = ({
   >
     <div
       style={{
-        width: `${Math.min(100, (value / max) * 100)}%`,
+        width: `${max > 0 ? Math.min(100, (value / max) * 100) : 0}%`,
         height: '100%',
         borderRadius: 'inherit',
         background: color,
@@ -213,3 +231,105 @@ export const Muted = styled.span`
   color: var(--color-text-muted);
   font-size: var(--font-size-xs);
 `
+
+// Page-sized layout for screens with no data around them (sign in, setup): centred between Nav and Footer.
+export const CenteredPage = styled(Page)`
+  align-items: center;
+  justify-content: center;
+`
+
+export const Column = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+  width: 100%;
+  max-width: 44rem;
+
+  & > header {
+    justify-content: center; /* PageHeader's title block */
+    text-align: center;
+  }
+`
+
+export const Field = styled.label`
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+`
+
+// Also used as <TextInput as="select">
+export const TextInput = styled.input`
+  height: var(--height-control);
+  padding: 0 var(--spacing-sm);
+  background: var(--color-background);
+  border: var(--border-thickness) solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  color: var(--color-text);
+  font: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+`
+
+export const ErrorText = styled.p`
+  color: var(--color-negative-text);
+`
+
+export const LinkButton = styled.button`
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+`
+
+const DangerLink = styled(LinkButton)`
+  color: var(--color-negative-text);
+  font-size: var(--font-size-xxs);
+`
+
+// Deletes one row after a native confirm(). The list refetches itself, so there's nothing else to do.
+export const Remove = ({
+  path,
+  id,
+  label,
+}: {
+  path: keyof Rows
+  id: number
+  label: string
+}) => {
+  const remove = useRemove(path)
+  return (
+    <DangerLink
+      type="button"
+      aria-label={`Remove ${label}`}
+      disabled={remove.isPending}
+      onClick={() => confirm(`Remove ${label}?`) && remove.mutate(id)}
+    >
+      Remove
+    </DangerLink>
+  )
+}
+
+// What a page shows while its lists load, or if they fail.
+export const Pending = ({ q }: { q: { isError: boolean }[] }) => (
+  <Page>
+    <Muted>
+      {q.some((x) => x.isError)
+        ? 'Could not load your data. Refresh to try again.'
+        : 'Loading…'}
+    </Muted>
+  </Page>
+)
+
+export const Empty = ({ children }: { children: ReactNode }) => (
+  <Card>
+    <Muted>{children}</Muted>
+  </Card>
+)

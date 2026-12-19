@@ -1,112 +1,25 @@
 import { useState } from 'react'
 import styled from 'styled-components'
+import { type Cost, useList, useSave } from '../api'
+import { AddDialog } from '../components/form/form'
+import { type Every, monthKey, nextDue, startOfDay } from '../dates'
 import {
   Button,
   Card,
   CardTitle,
+  Empty,
   Muted,
   Page,
   PageHeader,
+  Pending,
   Progress,
+  Remove,
   Stat,
   StatGrid,
   TONES,
   type Tone,
   money,
 } from './shared'
-
-type Every = 'week' | 'month' | 'year'
-
-// Mock data: replace with the real API. dueIn = days from today; paid = settled this month.
-const COSTS: {
-  name: string
-  category: string
-  amount: number
-  every: Every
-  dueIn: number
-  paid?: boolean
-}[] = [
-  {
-    name: 'Rent',
-    category: 'Housing',
-    amount: 1850,
-    every: 'month',
-    dueIn: 3,
-    paid: true,
-  },
-  {
-    name: 'Power',
-    category: 'Utilities',
-    amount: 142,
-    every: 'month',
-    dueIn: 9,
-  },
-  {
-    name: 'Internet',
-    category: 'Utilities',
-    amount: 89,
-    every: 'month',
-    dueIn: 14,
-  },
-  {
-    name: 'Phone plan',
-    category: 'Utilities',
-    amount: 65,
-    every: 'month',
-    dueIn: 21,
-  },
-  {
-    name: 'Car insurance',
-    category: 'Insurance',
-    amount: 1260,
-    every: 'year',
-    dueIn: 47,
-  },
-  {
-    name: 'Contents insurance',
-    category: 'Insurance',
-    amount: 420,
-    every: 'year',
-    dueIn: 112,
-  },
-  {
-    name: 'Gym',
-    category: 'Health',
-    amount: 18.5,
-    every: 'week',
-    dueIn: 2,
-    paid: true,
-  },
-  {
-    name: 'Spotify',
-    category: 'Subscriptions',
-    amount: 12.99,
-    every: 'month',
-    dueIn: 6,
-    paid: true,
-  },
-  {
-    name: 'Netflix',
-    category: 'Subscriptions',
-    amount: 22.99,
-    every: 'month',
-    dueIn: 11,
-  },
-  {
-    name: 'Cloud storage',
-    category: 'Subscriptions',
-    amount: 4.99,
-    every: 'month',
-    dueIn: 18,
-  },
-  {
-    name: 'Domain name',
-    category: 'Subscriptions',
-    amount: 24,
-    every: 'year',
-    dueIn: 83,
-  },
-]
 
 const PER_MONTH: Record<Every, number> = {
   week: 52 / 12,
@@ -115,16 +28,19 @@ const PER_MONTH: Record<Every, number> = {
 }
 const SUFFIX: Record<Every, string> = { week: '/wk', month: '/mo', year: '/yr' }
 
-const monthly = (c: (typeof COSTS)[number]) => c.amount * PER_MONTH[c.every]
-const dueDate = (days: number) =>
-  new Date(Date.now() + days * 864e5).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-  })
+const monthly = (c: Cost) => c.amount * PER_MONTH[c.every]
+const next = (c: Cost) => nextDue(c.start, c.every)
+const dueIn = (c: Cost) => Math.round((+next(c) - +startOfDay(new Date())) / 864e5)
+const dueDate = (c: Cost) =>
+  next(c).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+
+// ponytail: "paid" is per calendar month, not per bill: weekly costs and yearly ones share it.
+// Real per-occurrence payments would need a Payment table.
+const isPaid = (c: Cost) => c.paidMonth === monthKey(new Date())
 
 // "Due" matches the Due-in-7-days stat card; anything later is "Soon".
-const status = (c: (typeof COSTS)[number]) =>
-  c.paid ? 'paid' : c.dueIn <= 7 ? 'due' : 'soon'
+const status = (c: Cost) =>
+  isPaid(c) ? 'paid' : dueIn(c) <= 7 ? 'due' : 'soon'
 const STATUS: Record<
   ReturnType<typeof status>,
   { label: string; tone: Tone }
@@ -225,15 +141,18 @@ const Table = styled.table`
 `
 
 export const Costs = () => {
-  const [costs, setCosts] = useState(COSTS)
-  const toggle = (name: string) =>
-    setCosts((cs) =>
-      cs.map((c) => (c.name === name ? { ...c, paid: !c.paid } : c)),
-    )
+  const [adding, setAdding] = useState(false)
+  const costs = useList('costs')
+  const save = useSave('costs')
+  if (!costs.data) return <Pending q={[costs]} />
 
-  const perMonth = costs.reduce((sum, c) => sum + monthly(c), 0)
-  const paid = costs.reduce((sum, c) => sum + (c.paid ? monthly(c) : 0), 0)
-  const soon = costs.filter((c) => status(c) === 'due')
+  const all = costs.data
+  const toggle = (c: Cost) =>
+    save.mutate({ ...c, paidMonth: isPaid(c) ? null : monthKey(new Date()) })
+
+  const perMonth = all.reduce((sum, c) => sum + monthly(c), 0)
+  const paid = all.reduce((sum, c) => sum + (isPaid(c) ? monthly(c) : 0), 0)
+  const soon = all.filter((c) => status(c) === 'due')
   const soonTotal = soon.reduce((sum, c) => sum + c.amount, 0)
 
   return (
@@ -242,12 +161,16 @@ export const Costs = () => {
         title="Costs"
         subtitle="Bills and subscriptions that come around on repeat."
       >
-        <Button type="button">Add cost</Button>
+        <Button type="button" onClick={() => setAdding(true)}>
+          Add cost
+        </Button>
       </PageHeader>
 
       <StatGrid>
         <Stat label="Per month" value={money(perMonth)}>
-          <Muted>{costs.length} recurring costs</Muted>
+          <Muted>
+            {all.length} recurring {all.length === 1 ? 'cost' : 'costs'}
+          </Muted>
         </Stat>
         <Stat label="Per year" value={money(perMonth * 12)} />
         <Stat label="Due in 7 days" value={money(soonTotal, true)}>
@@ -255,64 +178,79 @@ export const Costs = () => {
         </Stat>
       </StatGrid>
 
-      <Card>
-        <CardTitle>Paid this month</CardTitle>
-        <Progress
-          value={paid}
-          max={perMonth}
-          color="var(--color-positive)"
-          label="Monthly costs paid"
-        />
-        <Muted>
-          {money(paid)} of {money(perMonth)} paid · {money(perMonth - paid)}{' '}
-          outstanding
-        </Muted>
-      </Card>
+      {all.length === 0 ? (
+        <Empty>
+          No recurring costs yet. Add your rent, power, subscriptions — anything
+          that repeats — and we'll track what's due next.
+        </Empty>
+      ) : (
+        <>
+          <Card>
+            <CardTitle>Paid this month</CardTitle>
+            <Progress
+              value={paid}
+              max={perMonth}
+              color="var(--color-positive)"
+              label="Monthly costs paid"
+            />
+            <Muted>
+              {money(paid)} of {money(perMonth)} paid ·{' '}
+              {money(perMonth - paid)} outstanding
+            </Muted>
+          </Card>
 
-      <Card>
-        <CardTitle>Upcoming</CardTitle>
-        <TableWrap>
-          <Table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Category</th>
-                <th>Next due</th>
-                <th className="num">Amount</th>
-                <th className="num">Per month</th>
-                <th className="num">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...costs]
-                .sort((a, b) => a.dueIn - b.dueIn)
-                .map((c) => (
-                  <tr key={c.name}>
-                    <td>{c.name}</td>
-                    <td>
-                      <Muted>{c.category}</Muted>
-                    </td>
-                    <td>{dueDate(c.dueIn)}</td>
-                    <td className="num">
-                      {money(c.amount, true)} <Muted>{SUFFIX[c.every]}</Muted>
-                    </td>
-                    <td className="num">{money(monthly(c), true)}</td>
-                    <td className="num">
-                      <RowButton
-                        type="button"
-                        $tone={STATUS[status(c)].tone}
-                        title={c.paid ? 'Mark as unpaid' : 'Mark as paid'}
-                        onClick={() => toggle(c.name)}
-                      >
-                        {STATUS[status(c)].label}
-                      </RowButton>
-                    </td>
+          <Card>
+            <CardTitle>Upcoming</CardTitle>
+            <TableWrap>
+              <Table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Next due</th>
+                    <th className="num">Amount</th>
+                    <th className="num">Per month</th>
+                    <th className="num">Status</th>
                   </tr>
-                ))}
-            </tbody>
-          </Table>
-        </TableWrap>
-      </Card>
+                </thead>
+                <tbody>
+                  {[...all]
+                    .sort((a, b) => dueIn(a) - dueIn(b))
+                    .map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          {c.name}{' '}
+                          <Remove path="costs" id={c.id} label={c.name} />
+                        </td>
+                        <td>
+                          <Muted>{c.category}</Muted>
+                        </td>
+                        <td>{dueDate(c)}</td>
+                        <td className="num">
+                          {money(c.amount, true)}{' '}
+                          <Muted>{SUFFIX[c.every]}</Muted>
+                        </td>
+                        <td className="num">{money(monthly(c), true)}</td>
+                        <td className="num">
+                          <RowButton
+                            type="button"
+                            $tone={STATUS[status(c)].tone}
+                            title={isPaid(c) ? 'Mark as unpaid' : 'Mark as paid'}
+                            onClick={() => toggle(c)}
+                          >
+                            {STATUS[status(c)].label}
+                          </RowButton>
+                        </td>
+                      </tr>
+                    ))}
+                </tbody>
+              </Table>
+            </TableWrap>
+          </Card>
+        </>
+      )}
+
+      {adding && <AddDialog kind="cost" onClose={() => setAdding(false)} />}
     </Page>
   )
 }
