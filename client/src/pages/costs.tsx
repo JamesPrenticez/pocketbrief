@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import styled from 'styled-components'
 import {
   Button,
@@ -6,24 +7,33 @@ import {
   Muted,
   Page,
   PageHeader,
-  Pill,
-  SERIES,
+  Progress,
   Stat,
   StatGrid,
+  TONES,
+  type Tone,
   money,
 } from './shared'
 
 type Every = 'week' | 'month' | 'year'
 
-// Mock data: replace with the real API. dueIn = days from today.
+// Mock data: replace with the real API. dueIn = days from today; paid = settled this month.
 const COSTS: {
   name: string
   category: string
   amount: number
   every: Every
   dueIn: number
+  paid?: boolean
 }[] = [
-  { name: 'Rent', category: 'Housing', amount: 1850, every: 'month', dueIn: 3 },
+  {
+    name: 'Rent',
+    category: 'Housing',
+    amount: 1850,
+    every: 'month',
+    dueIn: 3,
+    paid: true,
+  },
   {
     name: 'Power',
     category: 'Utilities',
@@ -59,13 +69,21 @@ const COSTS: {
     every: 'year',
     dueIn: 112,
   },
-  { name: 'Gym', category: 'Health', amount: 18.5, every: 'week', dueIn: 2 },
+  {
+    name: 'Gym',
+    category: 'Health',
+    amount: 18.5,
+    every: 'week',
+    dueIn: 2,
+    paid: true,
+  },
   {
     name: 'Spotify',
     category: 'Subscriptions',
     amount: 12.99,
     every: 'month',
     dueIn: 6,
+    paid: true,
   },
   {
     name: 'Netflix',
@@ -104,44 +122,31 @@ const dueDate = (days: number) =>
     month: 'short',
   })
 
-// Biggest share first, so the stacked bar and legend read in the same order.
-const BY_CATEGORY = Object.entries(
-  COSTS.reduce<Record<string, number>>(
-    (acc, c) => ({ ...acc, [c.category]: (acc[c.category] ?? 0) + monthly(c) }),
-    {},
-  ),
-).sort((a, b) => b[1] - a[1])
+// "Due" matches the Due-in-7-days stat card; anything later is "Soon".
+const status = (c: (typeof COSTS)[number]) =>
+  c.paid ? 'paid' : c.dueIn <= 7 ? 'due' : 'soon'
+const STATUS: Record<
+  ReturnType<typeof status>,
+  { label: string; tone: Tone }
+> = {
+  due: { label: 'Due', tone: 'negative' },
+  soon: { label: 'Soon', tone: 'warning' },
+  paid: { label: 'Paid', tone: 'positive' },
+}
 
-const Stack = styled.div`
-  display: flex;
-  gap: 0.2rem;
-  height: 2.4rem;
-  border-radius: var(--border-radius-sm);
-  overflow: hidden;
-`
+// Status chip that doubles as the paid toggle; colours come from the Pill tones.
+const RowButton = styled(Button)<{ $tone: Tone }>`
+  min-width: 6rem;
+  height: auto;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: var(--border-thickness) solid currentColor;
+  background: ${({ $tone }) => TONES[$tone][0]};
+  color: ${({ $tone }) => TONES[$tone][1]};
 
-const Legend = styled.ul`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-  gap: var(--spacing-md);
-  list-style: none;
-`
-
-const LegendItem = styled.li`
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-
-  > :last-child {
-    margin-left: auto;
+  &:hover {
+    background: ${({ $tone }) => TONES[$tone][0]};
+    filter: brightness(0.95);
   }
-`
-
-const Dot = styled.span`
-  flex-shrink: 0;
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
 `
 
 const TableWrap = styled.div`
@@ -213,12 +218,22 @@ const Table = styled.table`
     td:nth-child(4) {
       grid-area: 1 / 2;
     }
+    td:nth-child(6) {
+      grid-area: 3 / 1 / auto / -1;
+    }
   }
 `
 
 export const Costs = () => {
-  const perMonth = COSTS.reduce((sum, c) => sum + monthly(c), 0)
-  const soon = COSTS.filter((c) => c.dueIn <= 7)
+  const [costs, setCosts] = useState(COSTS)
+  const toggle = (name: string) =>
+    setCosts((cs) =>
+      cs.map((c) => (c.name === name ? { ...c, paid: !c.paid } : c)),
+    )
+
+  const perMonth = costs.reduce((sum, c) => sum + monthly(c), 0)
+  const paid = costs.reduce((sum, c) => sum + (c.paid ? monthly(c) : 0), 0)
+  const soon = costs.filter((c) => status(c) === 'due')
   const soonTotal = soon.reduce((sum, c) => sum + c.amount, 0)
 
   return (
@@ -232,7 +247,7 @@ export const Costs = () => {
 
       <StatGrid>
         <Stat label="Per month" value={money(perMonth)}>
-          <Muted>{COSTS.length} recurring costs</Muted>
+          <Muted>{costs.length} recurring costs</Muted>
         </Stat>
         <Stat label="Per year" value={money(perMonth * 12)} />
         <Stat label="Due in 7 days" value={money(soonTotal, true)}>
@@ -241,27 +256,17 @@ export const Costs = () => {
       </StatGrid>
 
       <Card>
-        <CardTitle>Where your fixed costs go</CardTitle>
-        <Stack role="img" aria-label="Share of monthly costs by category">
-          {BY_CATEGORY.map(([cat, amount], i) => (
-            <div
-              key={cat}
-              title={cat}
-              style={{ flex: amount, background: SERIES[i] }}
-            />
-          ))}
-        </Stack>
-        <Legend>
-          {BY_CATEGORY.map(([cat, amount], i) => (
-            <LegendItem key={cat}>
-              <Dot style={{ background: SERIES[i] }} />
-              <span>{cat}</span>
-              <Muted>
-                {Math.round((amount / perMonth) * 100)}% · {money(amount)}/mo
-              </Muted>
-            </LegendItem>
-          ))}
-        </Legend>
+        <CardTitle>Paid this month</CardTitle>
+        <Progress
+          value={paid}
+          max={perMonth}
+          color="var(--color-positive)"
+          label="Monthly costs paid"
+        />
+        <Muted>
+          {money(paid)} of {money(perMonth)} paid · {money(perMonth - paid)}{' '}
+          outstanding
+        </Muted>
       </Card>
 
       <Card>
@@ -275,10 +280,11 @@ export const Costs = () => {
                 <th>Next due</th>
                 <th className="num">Amount</th>
                 <th className="num">Per month</th>
+                <th className="num">Status</th>
               </tr>
             </thead>
             <tbody>
-              {[...COSTS]
+              {[...costs]
                 .sort((a, b) => a.dueIn - b.dueIn)
                 .map((c) => (
                   <tr key={c.name}>
@@ -286,14 +292,21 @@ export const Costs = () => {
                     <td>
                       <Muted>{c.category}</Muted>
                     </td>
-                    <td>
-                      {dueDate(c.dueIn)}{' '}
-                      {c.dueIn <= 7 && <Pill $tone="warning">Soon</Pill>}
-                    </td>
+                    <td>{dueDate(c.dueIn)}</td>
                     <td className="num">
                       {money(c.amount, true)} <Muted>{SUFFIX[c.every]}</Muted>
                     </td>
                     <td className="num">{money(monthly(c), true)}</td>
+                    <td className="num">
+                      <RowButton
+                        type="button"
+                        $tone={STATUS[status(c)].tone}
+                        title={c.paid ? 'Mark as unpaid' : 'Mark as paid'}
+                        onClick={() => toggle(c.name)}
+                      >
+                        {STATUS[status(c)].label}
+                      </RowButton>
+                    </td>
                   </tr>
                 ))}
             </tbody>

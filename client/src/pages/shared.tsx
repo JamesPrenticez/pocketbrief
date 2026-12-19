@@ -116,7 +116,7 @@ export const CardTitle = styled.h2`
   font: var(--font-display-xs);
 `
 
-const TONES = {
+export const TONES = {
   neutral: ['var(--color-primary-accent)', 'var(--color-primary)'],
   positive: ['var(--color-positive-surface)', 'var(--color-positive)'],
   warning: ['var(--color-warning-surface)', 'var(--color-warning)'],
