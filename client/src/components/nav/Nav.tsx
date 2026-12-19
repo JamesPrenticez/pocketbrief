@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import styled from 'styled-components'
 import { ICONS } from '@icons'
 import { useClickOutside } from '@game-utils/use-click-outside'
+import { useLogout, useMe } from '../../auth'
 import { Avatar } from '../avatar/avatar'
 
 // Mobile: logo + avatar on row one, links on their own row. Desktop: everything on one line.
@@ -188,10 +189,9 @@ const Divider = styled.hr`
   border-top: var(--border-thickness) solid var(--color-border);
 `
 
-// mock until there's a real user
-const user = { name: 'Sam Taylor' }
-
 export const Nav = () => {
+  const { data: me } = useMe()
+  const logout = useLogout()
   const [open, setOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const close = () => setOpen(false)
@@ -208,36 +208,51 @@ export const Nav = () => {
         </Logo>
       </LogoWrapper>
 
-      <Links>
-        <NavLink href="/hub">Hub</NavLink>
-        <NavLink href="/goals">Goals</NavLink>
-        <NavLink href="/costs">Costs</NavLink>
-      </Links>
+      {/* Logged out: just the logo, the login form is the only page. */}
+      {me && (
+        <>
+          <Links>
+            <NavLink href="/hub">Hub</NavLink>
+            <NavLink href="/goals">Goals</NavLink>
+            <NavLink href="/costs">Costs</NavLink>
+          </Links>
 
-      <UserMenu ref={menuRef} onKeyDown={(e) => e.key === 'Escape' && close()}>
-        <UserButton
-          type="button"
-          aria-label={user.name}
-          aria-expanded={open}
-          aria-controls="user-menu"
-          onClick={() => setOpen((o) => !o)}
-        >
-          <Avatar seed={user.name} />
-          <UserName>{user.name}</UserName>
-        </UserButton>
-        {open && (
-          <Menu id="user-menu">
-            {/* next: wire these up once there's a settings page and auth */}
-            <MenuItem type="button" onClick={close}>
-              Settings
-            </MenuItem>
-            <Divider />
-            <MenuItem type="button" data-danger onClick={close}>
-              Sign out
-            </MenuItem>
-          </Menu>
-        )}
-      </UserMenu>
+          <UserMenu
+            ref={menuRef}
+            onKeyDown={(e) => e.key === 'Escape' && close()}
+          >
+            <UserButton
+              type="button"
+              aria-label={me.email}
+              aria-expanded={open}
+              aria-controls="user-menu"
+              onClick={() => setOpen((o) => !o)}
+            >
+              <Avatar seed={me.email} />
+              <UserName>{me.email}</UserName>
+            </UserButton>
+            {open && (
+              <Menu id="user-menu">
+                {/* next: Settings once there's a settings page */}
+                <MenuItem type="button" onClick={close}>
+                  Settings
+                </MenuItem>
+                <Divider />
+                <MenuItem
+                  type="button"
+                  data-danger
+                  onClick={() => {
+                    close()
+                    logout.mutate()
+                  }}
+                >
+                  Sign out
+                </MenuItem>
+              </Menu>
+            )}
+          </UserMenu>
+        </>
+      )}
     </StyledNav>
   )
 }
